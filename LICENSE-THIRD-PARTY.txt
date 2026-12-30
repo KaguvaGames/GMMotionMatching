@@ -1,0 +1,25 @@
+Other people's work in this repository.
+
+The script GMMotionMatching and its shaders were written for this repository. If your game ships only them, with motion of your own, it
+needs only the line of the LICENSE file.
+
+1. The motion in run.motion (and reference.json, numbers worked out from it for the self-test)
+   100STYLE data set, https://zenodo.org/records/8127870, https://www.ianxmason.com/100style/
+   Ian Mason, Sebastian Starke, Taku Komura: "Real-Time Style Modelling of Human Locomotion via Feature-Wise Transformations and
+   Local Motion Phases", 2022.
+   Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/legalcode
+   Changed: only parts of the styles Neutral and Rushed, 30 frames a second, the head raised by 26 degrees, other axes, rounded,
+   numbers for the search added.
+   If your game ships run.motion, name them in its credits, for example:
+
+       Motion data: 100STYLE by Ian Mason, Sebastian Starke and Taku Komura, CC BY 4.0, changed
+
+Only the demo uses:
+
+2. Noto Sans, https://github.com/notofonts/latin-greek-cyrillic
+   Copyright 2022 The Noto Project Authors. SIL Open Font License, Version 1.1: tools/assets/OFL.txt
+   The demo's texts are drawn with it (font fnt_demo).
+
+Ideas, no code: motion matching was shown by Simon Clavet ("Motion Matching and The Road to Next-Gen Animation", GDC 2016) and Michael
+Buettner. The way it is done here, with boxes around frames, critically damped springs and fading offsets, follows articles by Daniel
+Holden (theorangeduck.com) and David Bollo ("Inertialization", GDC 2018).

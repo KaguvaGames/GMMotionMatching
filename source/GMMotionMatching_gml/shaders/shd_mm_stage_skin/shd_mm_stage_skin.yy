@@ -1,0 +1,9 @@
+{
+  "$GMShader":"",
+  "%Name":"shd_mm_stage_skin",
+  "name":"shd_mm_stage_skin",
+  "parent":{"name":"Demo","path":"folders/Demo.yy",},
+  "resourceType":"GMShader",
+  "resourceVersion":"2.0",
+  "type":1,
+}

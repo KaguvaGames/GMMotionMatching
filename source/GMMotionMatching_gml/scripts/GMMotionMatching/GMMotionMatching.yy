@@ -1,0 +1,10 @@
+{
+  "$GMScript":"v1",
+  "%Name":"GMMotionMatching",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"GMMotionMatching",
+  "parent":{"name":"GMMotionMatching","path":"folders/GMMotionMatching.yy",},
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}
