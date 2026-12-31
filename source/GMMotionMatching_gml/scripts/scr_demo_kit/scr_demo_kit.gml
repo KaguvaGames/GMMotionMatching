@@ -1,5 +1,7 @@
 // The demo's frame: a menu, one page at a time, its buttons, and what the unattended runs need. The pages are in the other scr_demo scripts.
 //   GMMOTION_AUTOTEST=1   the self-test, then a picture of every page. Also the argument -autotest, or ?autotest=1 in a browser
+//   GMMOTION_FILM=course+moments  films without words, see demo_films: 60 raw pictures (1920x1080, four bytes a pixel) for each second in
+//                         the folder "show", <name>_0001.raw and on; -q after a name: every 30th as PNG
 //   GMMOTION_SHOW=<page>  a film of that page: 30 pictures for each second in the folder "show" (<page>_quick: only a few)
 //   GMMOTION_PAGE=<page>  opens that page, not the menu
 
@@ -30,7 +32,7 @@ function demo_switch(name) {
 function demo_begin() {
     var D = {
         page: undefined, name: "", pages: demo_pages(), buttons: [], sliders: [], mx: 0, my: 0, pressed: false, held: false, released: false, grabbed: -1, over_ui: false,
-        testing: demo_switch("autotest") != "", film: string_replace(demo_switch("show"), "_quick", ""), quick: string_pos("_quick", demo_switch("show")) > 0, frames: 0, seconds: 0, ms: 16.7, dt: 0, quiet: false, shots: -1, shot_wait: 0, flat_view: undefined, flat_projection: undefined
+        testing: demo_switch("autotest") != "", film: string_replace(demo_switch("show"), "_quick", ""), quick: string_pos("_quick", demo_switch("show")) > 0, frames: 0, seconds: 0, ms: 16.7, dt: 0, quiet: false, list: [], clip: "", clip_quick: false, clip_frame: 0, camera: 0, shots: -1, shot_wait: 0, flat_view: undefined, flat_projection: undefined
     };
     global.demo = D;
     if ((D.testing || D.film != "") && os_browser == browser_not_a_browser) exception_unhandled_handler(function(e) {
@@ -42,12 +44,41 @@ function demo_begin() {
     display_set_gui_size(DEMO_W, DEMO_H);
     draw_set_font(fnt_demo);
     gpu_set_tex_filter(true);
-    if (D.film != "") {
+    var list = os_browser == browser_not_a_browser ? environment_get_variable("GMMOTION_FILM") : "";
+    if (list != "") {
+        D.list = string_split(list, "+");
+        surface_resize(application_surface, 1920, 1080);
+        demo_next_film();
+    }
+    else if (D.film != "") {
         surface_resize(application_surface, 1920, 1080);
         demo_open(D.film);
     }
     else if (D.testing) test_begin();
     else demo_open(demo_switch("page"));
+}
+
+/// name: [page, camera of the course, first second, seconds]
+function demo_films() {
+    return {
+        course: ["course", 0, 1.7, 9], side: ["course", 1, 8.6, 9], front: ["course", 2, 15.4, 9.5], top: ["course", 3, 7.6, 10],
+        moments: ["moments", 0, 0.5, 11], hills: ["play", 0, 1.6, 9], feet: ["feet", 0, 0.7, 9.4], crowd: ["crowd", 0, 1, 10]
+    };
+}
+
+/// The next film of the list, or the end
+function demo_next_film() {
+    var D = global.demo;
+    if (array_length(D.list) == 0) { game_end(); return; }
+    D.clip = array_shift(D.list);
+    D.clip_quick = string_ends_with(D.clip, "-q");
+    D.clip = string_replace(D.clip, "-q", "");
+    var films = demo_films(), f = films[$ D.clip];
+    D.film = f[0];
+    D.camera = f[1];
+    demo_open(f[0]);
+    repeat (round(f[2] * 60)) D.page.step(1 / 60);
+    D.clip_frame = 0;
 }
 
 /// Opens a page by its name, "" is the menu.
@@ -143,6 +174,21 @@ function demo_draw() {
     if (is_struct(D.page)) D.page.draw();
     else draw_clear(#10202c);
     D.frames++;
+    if (D.clip != "") {
+        D.clip_frame++;
+        if (D.clip == "feet") { demo_flat(); D.page.gui(); } // its numbers belong to the film
+        var file = $"show/{D.clip}_{string_replace_all(string_format(D.clip_frame, 4, 0), " ", "0")}";
+        if (D.clip_quick) { if (D.clip_frame mod 30 == 1) surface_save(application_surface, file + ".png"); }
+        else {
+            var raw = buffer_create(1920 * 1080 * 4, buffer_fixed, 1);
+            buffer_get_surface(raw, application_surface, 0);
+            buffer_save(raw, file + ".raw");
+            buffer_delete(raw);
+        }
+        var films = demo_films(), length = films[$ D.clip];
+        if (D.clip_frame >= length[3] * 60) demo_next_film();
+        return;
+    }
     if (D.film != "") {
         var every = D.quick ? 90 : 2;
         if (D.page.film_captions) {

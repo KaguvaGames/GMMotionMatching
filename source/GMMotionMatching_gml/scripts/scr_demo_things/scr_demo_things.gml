@@ -49,7 +49,7 @@ function mm_body(_a)
             vertex_position_3d(_v, buffer_peek(_b, _o, buffer_s16) / 20000, buffer_peek(_b, _o + 2, buffer_s16) / 20000, buffer_peek(_b, _o + 4, buffer_s16) / 20000);
             vertex_normal(_v, buffer_peek(_b, _o + 6, buffer_s8) / 127, buffer_peek(_b, _o + 7, buffer_s8) / 127, buffer_peek(_b, _o + 8, buffer_s8) / 127);
             vertex_colour(_v, _col, 1);
-            vertex_texcoord(_v, 0, 0);
+            vertex_texcoord(_v, _c == 0, 0); // 1: the suit
             vertex_colour(_v, make_colour_rgb(buffer_peek(_b, _o + 9, buffer_u8), buffer_peek(_b, _o + 10, buffer_u8), buffer_peek(_b, _o + 11, buffer_u8)), buffer_peek(_b, _o + 12, buffer_u8) / 255);
             vertex_float4(_v, buffer_peek(_b, _o + 13, buffer_u8) / 255, buffer_peek(_b, _o + 14, buffer_u8) / 255, buffer_peek(_b, _o + 15, buffer_u8) / 255, buffer_peek(_b, _o + 16, buffer_u8) / 255);
         }
@@ -72,7 +72,7 @@ function MmRunner(_x, _y, _yaw) constructor
     jumps = 0;
     hops = [];
     time = 0;
-    tint = [1, 1, 1];
+    suit = undefined; // the colour of its suit
 
     static step = function(_dt, _vx, _vy, _look = undefined)
     {
@@ -101,7 +101,9 @@ function MmRunner(_x, _y, _yaw) constructor
         matrix_set(matrix_world, matrix_build_identity());
         _stage.begin_things(true);
         shader_set_uniform_f_array(_stage.__u("u_joints"), skin);
-        _stage.look(-1, tint[0], tint[1], tint[2], 1, 0, 0, 0, 0, true);
+        _stage.look(-1, 1, 1, 1, 1, 0, 0, 0, 0, true);
+        if (suit == undefined) shader_set_uniform_f(_stage.__u("u_suit"), 0, 0, 0, 0);
+        else shader_set_uniform_f(_stage.__u("u_suit"), colour_get_red(suit) / 255, colour_get_green(suit) / 255, colour_get_blue(suit) / 255, 1);
         vertex_submit(_a.body, pr_trianglelist, -1);
         _stage.look(-1, 0.3, 0.8, 1, 1, 0, 0.25, 1.5, 2.2);
         vertex_submit(_a.glow, pr_trianglelist, -1);

@@ -1,6 +1,7 @@
 precision highp float;
 uniform vec4 u_rect;      // the picture's place on its texture page
 uniform vec4 u_tint;
+uniform vec4 u_suit;      // another colour for the suit (the parts with 1 as their place on the picture), and 1; or 0
 uniform vec4 u_shine;     // light of its own (times the picture); below which alpha nothing is drawn
 uniform vec4 u_kind;      // 1: plants, how much light comes through, 1: no picture, 1: colours of the corners
 uniform vec3 u_eye;
@@ -38,7 +39,7 @@ void main()
     vec3 base = pow(t.rgb, vec3(2.2)) * u_tint.rgb;
     float corner = 1.0;
     if (u_kind.x > 0.5) { corner = v_color.g; base *= 0.70 + 0.6 * v_color.b; }
-    else if (u_kind.w > 0.5) base *= pow(v_color.rgb, vec3(2.2));
+    else if (u_kind.w > 0.5) base *= pow(mix(v_color.rgb, u_suit.rgb, u_suit.a * step(0.5, v_uv.x)), vec3(2.2));
     vec3 to = u_eye - v_world;
     float far = length(to);
     vec3 eye = to / far;

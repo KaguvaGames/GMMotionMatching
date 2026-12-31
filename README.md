@@ -53,17 +53,17 @@ Use something else when a move must be exactly the same each time, such as an at
 
 ## The demo
 
-Open `source/GMMotionMatching_gml/GMMotionMatching.yyp`. **Course** is the film. **Play**: run yourself, with the keys, a gamepad or a finger. **Feet**: the foot lock on and off, on a slope. **Crowd**: 24 runners who avoid each other.
+Open `source/GMMotionMatching_gml/GMMotionMatching.yyp`. **Course** is the film, and the button Camera shows it from four sides. **The moments it finds**: the recorded moments that fit best now as lines, and five of them as figures. **Play**: run yourself, with the keys, a gamepad or a finger. **Feet**: the foot lock on and off side by side, with the measured slide of each. **Crowd**: 24 runners on six courses that cross; the courses are timed so that nobody touches, the extension itself does not avoid collisions.
 **Smallest**: a stick figure in 20 lines. "Back to menu" is at the top.
 
 ## Tested
 
 | Platform | Result |
 |---|---|
-| Windows (Direct3D 11) | 236 of 236 checks |
-| macOS (Mac mini, M1) | 236 of 236 |
+| Windows (Direct3D 11) | 237 of 237 checks |
+| macOS (Mac mini, M1) | 237 of 237 |
 | Linux (Ubuntu 24.04, virtual machine) | 236 of 236 |
-| HTML5 (headless Edge, drawn in software) | 236 of 236, 0.94 ms a frame. Not tried: Firefox, Safari, phone browsers |
+| HTML5 (headless Edge, drawn in software) | 237 of 237, 0.94 ms a frame. Not tried: Firefox, Safari, phone browsers |
 | iOS simulator (iPhone, iOS 27) | 236 of 236 |
 | Android emulator (Android 15, arm64) | 236 of 236 |
 | iPhone 13 | 236 of 236, 0.49 ms a frame running, 0.54 ms with a sharp turn every 0.7 s |
@@ -72,9 +72,9 @@ Open `source/GMMotionMatching_gml/GMMotionMatching.yyp`. **Course** is the film.
 The self-test compares the database with numbers worked out by a separate Python program from the recordings (42 frames, at most 0.11 mm apart), the search with a loop over every frame, the skin matrices with GameMaker's own, 30 with 60 and 120 frames a second, and
 prints which moments were chosen: the same list on each platform.
 
-The phones ran one short test each: a warm phone is slower. Not tested: YYC builds, gamepads other than by code.
+236 or 237: the newer demo has one page more. The phones ran one short test each: a warm phone is slower. Not tested: YYC builds, gamepads other than by code.
 
-`GMMOTION_AUTOTEST=1`, or `?autotest=1` in a browser, runs it and quits. `GMMOTION_SHOW=course` saves the film as pictures.
+`GMMOTION_AUTOTEST=1`, or `?autotest=1` in a browser, runs it and quits. `GMMOTION_SHOW=course` saves the film as pictures; `GMMOTION_FILM=side+moments` saves pages without words, as raw pictures (the names are in `demo_films`).
 
 ## Files
 

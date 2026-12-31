@@ -6,6 +6,7 @@ function demo_pages()
 {
     return [
         { name: "course", title: "The course", make: function() { return new PageCourse(); } },
+        { name: "moments", title: "The moments it finds", make: function() { return new PageMoments(); } },
         { name: "play", title: "Run yourself, over hills", make: function() { return new PagePlay(); } },
         { name: "feet", title: "Feet: with and without the lock", make: function() { return new PageFeet(); } },
         { name: "crowd", title: "A crowd", make: function() { return new PageCrowd(); } },
@@ -141,6 +142,8 @@ function PageCourse() : PageStage() constructor
     film_seconds = 30;
     film_captions = true;
     shot_frames = 330;
+    ahead = [0, 1];
+    demo_button(20, 68, 170, "Camera", function() { global.demo.camera = (global.demo.camera + 1) mod 4; });
     way = mm_course();
     runner = new MmRunner(0, 0, 0);
     driver = new MmDriver(way);
@@ -216,7 +219,20 @@ function PageCourse() : PageStage() constructor
         var _i = 0;
         while (_i < array_length(_shots) - 2 && time > _shots[_i + 1][0]) _i++;
         var _u = clamp((time - _shots[_i][0]) / (_shots[_i + 1][0] - _shots[_i][0]), 0, 1), _a = lerp(_shots[_i][1], _shots[_i + 1][1], _u), _r = lerp(_shots[_i][2], _shots[_i + 1][2], _u), _z = lerp(_shots[_i][3], _shots[_i + 1][3], _u);
-        view(time < 0.05 ? 0 : _dt, _m.x + dcos(_a) * _r, _m.y + dsin(_a) * _r, _z, _m.x + _v[0] * 0.18, _m.y + _v[1] * 0.18, 0.78, 3.2);
+        var _start = time < 0.05 ? 0 : _dt;
+        switch (global.demo.camera)
+        {
+            case 0: view(_start, _m.x + dcos(_a) * _r, _m.y + dsin(_a) * _r, _z, _m.x + _v[0] * 0.18, _m.y + _v[1] * 0.18, 0.78, 3.2); break;
+            case 1: view(_start, _m.x + 3.3, _m.y - 1.9, 0.62, _m.x + _v[0] * 0.15, _m.y + _v[1] * 0.15, 0.80, 4); break; // low, from the side
+            case 2: // it runs towards the camera
+                var _k = 1 - exp(-1.5 * _dt);
+                ahead[0] = lerp(ahead[0], -dsin(_m.yaw), _k);
+                ahead[1] = lerp(ahead[1], dcos(_m.yaw), _k);
+                var _l = max(0.05, point_distance(0, 0, ahead[0], ahead[1]));
+                view(_start, _m.x + ahead[0] / _l * 3.5 + 0.7, _m.y + ahead[1] / _l * 3.5, 1.0, _m.x, _m.y, 0.85, 4);
+                break;
+            default: view(_start, _m.x - 0.6, _m.y - 2.6, 6.6, _m.x + _v[0] * 0.3, _m.y + _v[1] * 0.3, 0.2, 3); // from above
+        }
     };
     static things = function()
     {
@@ -247,6 +263,144 @@ function PageCourse() : PageStage() constructor
         demo_strip(runner, 190, 646, 900, "6 minutes of recorded motion. White mark: the moment that is played. Arc: a jump to a better one");
         if (global.demo.film != "") return;
         demo_text(210, 24, "Blue: where it is told to go. Orange: where the recording goes. Marks: where the feet stand.", 17, #e8ecff);
+    };
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------- moments
+/// The moments that fitted best in the last search of a controller, the best first: [frame, ...]. They are at least 0.4 s apart
+function mm_moments(_motion, _many)
+{
+    static _g = -1;
+    var _d = _motion.database, _w = _d.__wide - 1, _list = [], _near = ceil(_d.rate * 0.4 / _d.__step);
+    if (!ds_exists(_g, ds_type_grid) || ds_grid_width(_g) != _w + 1) _g = ds_grid_create(_w + 1, 1);
+    ds_grid_set_grid_region(_g, _d.__sum, 0, 0, _w, 0, 0, 0);
+    repeat (_many)
+    {
+        var _at = ds_grid_value_x(_g, 0, 0, _w, 0, ds_grid_get_min(_g, 0, 0, _w, 0));
+        if (_at < 0) break;
+        array_push(_list, _at * _d.__step);
+        ds_grid_set_region(_g, max(0, _at - _near), 0, min(_w, _at + _near), 0, 1000000000);
+    }
+    return _list;
+}
+
+/// What the search sees: the recorded moments that fit now. A line for the way each of them goes in the next second, and for the best one
+/// and four others that go to other places a figure with the pose they have by then. Orange: the one that is played
+function PageMoments() : PageStage() constructor
+{
+    shot_frames = 200;
+    runner = new MmRunner(0, 0, 0);
+    figures = 5;
+    // night, so that the figures shine
+    stage.gold = [0.40, 0.44, 0.62];
+    stage.low = [0.085, 0.075, 0.20];
+    stage.high = [0.018, 0.026, 0.095];
+    stage.stars = 1;
+    stage.clouds = 0.35;
+    stage.bloom_from = 0.62;
+    ways = stage.small ? 8 : 16;
+    sets = [];
+    wait = 0.3;
+    body = motion_controller_create(mm_assets().database, 0, 0, 0); // for the poses of the figures
+    way = [];
+    for (var _i = 0; _i < 7; _i++) array_push(way, [dsin(_i * 360 * 3 / 7) * 5.4, dcos(_i * 360 * 3 / 7) * 5.4, 2.7, _i == 4 ? 0.7 : 0]); // a star of seven points: sharp turns
+    driver = new MmDriver(way);
+    driver.wait = 0.2;
+    static build = function()
+    {
+        var _s = new MmShapes();
+        for (var _y = -10; _y < 10; _y++) for (var _x = -10; _x < 10; _x++) if (point_distance(0, 0, _x + 0.5, _y + 0.5) < 9.3) _s.tile(_x + 0.5, _y + 0.5, 0.488, 0, -0.6 - between(0, 0.8), merge_colour(#5c6cb0, #7080c4, chance()), #3c4684);
+        land = keep(_s.done());
+        clouds = heaven(0, 0, stage.small ? 50 : 110);
+    };
+    build();
+    /// The way of a moment from where the runner is: [x, y, yaw] after some seconds
+    static future = function(_frame, _seconds)
+    {
+        var _m = runner.motion, _a = _m.__root(_frame), _b = _m.__root(min(_frame + _seconds * _m.database.rate, _m.database.last[_frame])), _t = _m.yaw - _a[2], _c = dcos(_t), _s = dsin(_t), _dx = _b[0] - _a[0], _dy = _b[1] - _a[1];
+        return [_m.x + _dx * _c - _dy * _s, _m.y + _dx * _s + _dy * _c, _m.yaw + _b[2] - _a[2]];
+    };
+    static step = function(_dt)
+    {
+        time += _dt;
+        var _m = runner.motion, _v = driver.step(_dt, _m.goal.x, _m.goal.y), _before = _m.searches;
+        if (driver.done) { driver = new MmDriver(way); driver.wait = 0; }
+        runner.step(_dt, _v[0], _v[1]);
+        wait -= _dt;
+        if (wait <= 0 && _m.searches != _before)
+        {
+            wait = 0.55;
+            var _list = mm_moments(_m, ways), _set = { at: time, lines: [], skins: [] };
+            for (var _i = 0; _i < array_length(_list); _i++)
+            {
+                var _p = [];
+                for (var _k = 0; _k <= 12; _k++) array_push(_p, future(_list[_i], _k / 12));
+                array_push(_set.lines, _p);
+            }
+            var _used = [];
+            for (var _n = 0; _n < min(figures, array_length(_list)); _n++)
+            {
+                // the best one, then always the one that ends farthest from those before
+                var _i = 0, _most = -1;
+                for (var _k = 0; _k < array_length(_list) && _n > 0; _k++)
+                {
+                    var _near = 1000;
+                    for (var _u = 0; _u < _n; _u++) _near = min(_near, point_distance(_set.lines[_k][12][0], _set.lines[_k][12][1], _set.lines[_used[_u]][12][0], _set.lines[_used[_u]][12][1]));
+                    if (_near > _most) { _most = _near; _i = _k; }
+                }
+                array_push(_used, _i);
+                var _skin = array_create(192 * 4, 0), _e = _set.lines[_i][12];
+                body.teleport(_e[0], _e[1], _e[2]);
+                body.frame = min(_list[_i] + _m.database.rate, _m.database.last[_list[_i]]);
+                body.__pose(0);
+                body.write_skin(_skin);
+                array_push(_set.skins, _skin);
+            }
+            array_push(sets, _set);
+        }
+        while (array_length(sets) > 0 && time - sets[0].at > 1.1) array_delete(sets, 0, 1);
+        var _a = 212 + time * 9;
+        view(time < 0.05 ? 0 : _dt, _m.x * 0.8 + dcos(_a) * 3.9, _m.y * 0.8 + dsin(_a) * 3.9, 2.3, _m.x + _v[0] * 0.25, _m.y + _v[1] * 0.25, 0.65, 2.6);
+    };
+    static things = function()
+    {
+        stage.begin_things();
+        matrix_set(matrix_world, matrix_build_identity());
+        mesh_solid(land);
+        if (stage.pass == 1) mesh_solid(clouds);
+        runner.draw(stage);
+    };
+    static late = function()
+    {
+        marks.begin_marks();
+        for (var _s = 0; _s < array_length(sets); _s++)
+        {
+            var _t = (time - sets[_s].at) / 1.1, _k = min(1, _t * 6) * (1 - _t), _l = sets[_s].lines;
+            for (var _i = array_length(_l) - 1; _i > 0; _i--) marks.line(_l[_i], 0.07, #58c8ff, 0.95 * _k, 0.8 * _k, true, 0.012);
+        }
+        marks.paths(runner);
+        marks.finish();
+        matrix_set(matrix_world, matrix_build_identity());
+        gpu_set_blendmode_ext(bm_src_alpha, bm_one);
+        for (var _s = 0; _s < array_length(sets); _s++)
+        {
+            var _t = (time - sets[_s].at) / 1.1, _k = min(1, _t * 6) * (1 - _t), _f = sets[_s].skins;
+            for (var _i = 0; _i < array_length(_f); _i++)
+            {
+                stage.begin_things(true); // (0: the best)
+                shader_set_uniform_f_array(stage.__u("u_joints"), _f[_i]);
+                if (_i == 0) stage.look(-1, 0.05, 0.05, 0.05, 0.40 * _k, 0, 0.42, 0.13, 0);
+                else stage.look(-1, 0.05, 0.05, 0.05, 0.34 * _k, 0, 0.02, 0.18, 0.42);
+                vertex_submit(mm_assets().body, pr_trianglelist, -1);
+                shader_reset();
+            }
+        }
+        gpu_set_blendmode(bm_normal);
+    };
+    static gui = function()
+    {
+        demo_strip(runner, 190, 662, 900);
+        demo_text(640, 24, "The recorded moments that fit best now, and where each would be soon. Orange: the one that is played", 17, #e8ecff, fa_center);
     };
 }
 
@@ -326,15 +480,19 @@ function PagePlay() : PageStage() constructor
 // ---------------------------------------------------------------------------------------------------------------------------------- feet
 function PageFeet() : PageStage() constructor
 {
-    shot_frames = 260;
-    left = new MmRunner(-1.1, 0, 0);
-    right = new MmRunner(1.1, 0, 0);
+    shot_frames = 110;
+    film_captions = true;
+    apart = 1.05;
+    left = new MmRunner(-apart, 0, -90);
+    right = new MmRunner(apart, 0, -90);
     right.motion.foot_lock = false;
-    right.tint = [1.0, 0.78, 0.78];
-    slid = [0, 0];
-    count = [0, 0];
+    left.suit = #14b08c;
+    right.suit = #f0603c;
+    slides = [[], []]; // of the last second, each standing foot in each step: [when, metres, seconds]
+    shown = [0, 0];    // cm a second
     before = [undefined, undefined];
-    streaks = [];
+    drifts = [];       // where a standing foot came down and where it is now
+    stands = [[undefined, undefined], [undefined, undefined]];
     static build = function()
     {
         var _s = new MmShapes();
@@ -346,30 +504,36 @@ function PageFeet() : PageStage() constructor
     static step = function(_dt)
     {
         time += _dt;
-        // round and round, with sharp turns
-        var _way = floor(time / 1.7) * 128, _v = time < 0.6 ? 0 : (floor(time / 1.7) mod 4 == 3 ? 0 : 1.9), _both = [left, right];
+        // the same orders for both: walk, stand, turn on the spot, walk back
+        var _t = time mod 9.4, _half = _t < 4.7 ? 0 : 1, _u = _t - _half * 4.7, _side = _half == 0 ? 1 : -1, _v = _u < 2.3 ? 1.15 * _side : 0, _both = [left, right];
+        var _look = -90 * _side * (1 - 2 * clamp((_u - 3.1) / 1.2, 0, 1));
         for (var _i = 0; _i < 2; _i++)
         {
-            var _r = _both[_i], _m = _r.motion, _hx = _i == 0 ? -1.1 : 1.1, _vx = dsin(_way) * _v + (_hx - _m.goal.x) * 0.45 * (_v > 0), _vy = dcos(_way) * _v - _m.goal.y * 0.45 * (_v > 0);
-            _r.step(_dt, _vx, _vy);
+            var _r = _both[_i], _m = _r.motion, _hx = (_i == 0 ? -apart : apart) + (min(_u, 2.3) - 1.15) * 1.15 * _side;
+            _r.step(_dt, _v + (_hx - _m.goal.x) * 0.45 * (_v != 0), -_m.goal.y * 0.45 * (_v != 0), _look);
             var _p = [];
             for (var _s = 0; _s < 2; _s++)
             {
-                var _t = _m.database.feet[_s] * 3;
-                array_push(_p, [_m.places[_t], _m.places[_t + 1]]);
-                if (before[_i] != undefined && _m.feet_down[_s])
+                var _n = _m.database.feet[_s] * 3, _x = _m.places[_n], _y = _m.places[_n + 1];
+                array_push(_p, [_x, _y]);
+                if (_m.feet_down[_s])
                 {
-                    var _d = point_distance(_p[_s][0], _p[_s][1], before[_i][_s][0], before[_i][_s][1]);
-                    slid[_i] += _d;
-                    count[_i] += _dt;
-                    if (_d / max(0.001, _dt) > 0.25) array_push(streaks, [before[_i][_s], _p[_s], time]);
+                    if (before[_i] != undefined) array_push(slides[_i], [time, point_distance(_x, _y, before[_i][_s][0], before[_i][_s][1]), _dt]);
+                    if (stands[_i][_s] == undefined) { stands[_i][_s] = { x: _x, y: _y, to_x: _x, to_y: _y, at: time, who: _i }; array_push(drifts, stands[_i][_s]); }
+                    var _d = stands[_i][_s];
+                    _d.to_x = _x; _d.to_y = _y; _d.at = time;
                 }
+                else stands[_i][_s] = undefined;
             }
             before[_i] = _p;
+            while (array_length(slides[_i]) > 0 && time - slides[_i][0][0] > 1) array_delete(slides[_i], 0, 1);
+            var _far = 0, _long = 0;
+            for (var _k = 0; _k < array_length(slides[_i]); _k++) { _far += slides[_i][_k][1]; _long += slides[_i][_k][2]; }
+            if (_long > 0) shown[_i] = _far / _long * 100;
         }
-        while (array_length(streaks) > 0 && time - streaks[0][2] > 4) array_delete(streaks, 0, 1);
-        var _cx = (left.motion.x + right.motion.x) / 2, _cy = (left.motion.y + right.motion.y) / 2;
-        view(time < 0.05 ? 0 : _dt, _cx * 0.4 + 0.3, _cy * 0.4 + 5.2, 1.55, _cx * 0.6, _cy * 0.6, 0.70, 2);
+        for (var _i = array_length(drifts) - 1; _i >= 0; _i--) if (time - drifts[_i].at > 1.5) array_delete(drifts, _i, 1);
+        var _cx = (left.motion.x + right.motion.x) / 2;
+        view(time < 0.05 ? 0 : _dt, _cx * 0.9 + 0.2, 2.75, 0.80, _cx * 0.95, 0, 0.20, 3.5);
     };
     static things = function()
     {
@@ -383,18 +547,29 @@ function PageFeet() : PageStage() constructor
     static late = function()
     {
         marks.begin_marks();
-        marks.footprints(left);
-        for (var _i = 0; _i < array_length(streaks); _i++) marks.line([streaks[_i][0], streaks[_i][1]], 0.09, #ff4040, 0.9 * (1 - (time - streaks[_i][2]) / 4), 0.9 * (1 - (time - streaks[_i][2]) / 4), false, 0.014);
+        // a ring where a foot came down, and a line to where it is now: for both runners
+        for (var _i = 0; _i < array_length(drifts); _i++)
+        {
+            var _d = drifts[_i], _a = 0.95 * clamp(1.5 - (time - _d.at), 0, 1), _c = _d.who == 0 ? #0c9474 : #e03c20;
+            marks.ring(_d.x, _d.y, 0.075, 0.022, _c, _a);
+            if (point_distance(_d.x, _d.y, _d.to_x, _d.to_y) > 0.01) marks.line([[_d.x, _d.y], [_d.to_x, _d.to_y]], 0.05, _c, _a, _a, false, 0.014);
+        }
         marks.finish();
     };
     static gui = function()
     {
-        demo_panel(150, 634, 1130, 700, #0c1024, 0.6);
-        // seen from the front: the left one is on the right side
-        demo_text(890, 644, "Feet stay (foot_lock)", 20, #d8e4ff, fa_center);
-        demo_text(390, 644, "Feet as they come", 20, #ffd0d0, fa_center);
-        demo_text(890, 668, "standing feet slide " + string_format(slid[0] / max(0.1, count[0]) * 100, 1, 0) + " cm a second", 17, #b8ccf0, fa_center);
-        demo_text(390, 668, "standing feet slide " + string_format(slid[1] / max(0.1, count[1]) * 100, 1, 0) + " cm a second", 17, #f0b8b8, fa_center);
+        for (var _i = 0; _i < 2; _i++)
+        {
+            var _x = _i == 0 ? 130 : 690, _c = _i == 0 ? #2cd8ac : #ff7850;
+            demo_panel(_x, 602, _x + 460, 700, #0c1024, 0.72);
+            demo_text(_x + 22, 612, _i == 0 ? "With foot lock" : "Without foot lock", 24, c_white);
+            demo_text(_x + 438, 608, "slides " + string(round(shown[_i])) + " cm/s", 30, _c, fa_right);
+            draw_set_colour(#2c3454);
+            draw_roundrect_ext(_x + 22, 662, _x + 438, 682, 10, 10, false);
+            draw_set_colour(_c);
+            draw_roundrect_ext(_x + 22, 662, _x + 34 + 404 * clamp(shown[_i] / 80, 0, 1), 682, 10, 10, false);
+            draw_set_colour(c_white);
+        }
     };
 }
 
@@ -404,17 +579,36 @@ function PageCrowd() : PageStage() constructor
     shot_frames = 200;
     many = stage.small ? 8 : 24;
     runners = [];
-    goals = [];
+    ways = [];
     took = 0;
     stage.radius = 13;
+    // Six courses, stars of four points with sharp turns, and four runners on each. The courses cross. Nobody looks out for the others:
+    // the times are chosen so that two runners stay 0.7 m apart or more
+    suits = [ #18a890, #f0583c, #f4b020, #8450e8, #48b838, #2c80f0];
+    pace = 2.4;
+    /// Where the runner of a way should be: [x, y, and the direction]
+    static place = function(_way, _time)
+    {
+        var _at = (_way.start + _time * pace) mod _way.long, _k = 1, _p = _way.points;
+        while (_k < 8 && _p[_k][2] < _at) _k++;
+        var _a = _p[_k - 1], _b = _p[_k], _l = _b[2] - _a[2], _u = (_at - _a[2]) / _l;
+        return [lerp(_a[0], _b[0], _u), lerp(_a[1], _b[1], _u), (_b[0] - _a[0]) / _l, (_b[1] - _a[1]) / _l];
+    };
     for (var _i = 0; _i < many; _i++)
     {
-        var _r = new MmRunner(between(-8, 8), between(-8, 8), between(0, 360));
+        var _n = (_i div 4) * (stage.small ? 3 : 1), _way = [], _far = 0;
+        for (var _k = 0; _k <= 8; _k++)
+        {
+            var _a = _n * 60 + _k * 45, _q = _k mod 2 == 0 ? 3.8 : 1.71, _x = dcos(_n * 60) * 6.4 + dcos(_a) * _q, _y = dsin(_n * 60) * 6.4 + dsin(_a) * _q;
+            if (_k > 0) _far += point_distance(_way[_k - 1][0], _way[_k - 1][1], _x, _y);
+            array_push(_way, [_x, _y, _far]);
+        }
+        array_push(ways, { points: _way, long: _far, start: ((_i mod 4) / 4 + (_n mod 2) / 8) * _far });
+        var _p = place(ways[_i], 0), _r = new MmRunner(_p[0], _p[1], darctan2(-_p[2], _p[3]));
         _r.motion.search_every = 0.2;
         _r.motion.__wait = _i / many * 0.2; // not all in the same frame
-        _r.tint = [[1, 1, 1], [1.25, 0.8, 0.8], [0.8, 1.2, 0.9], [1.2, 1.1, 0.7]][_i mod 4];
+        _r.suit = suits[stage.small ? _i mod 6 : _i div 4];
         array_push(runners, _r);
-        array_push(goals, { x: _r.motion.x, y: _r.motion.y, wait: between(0, 1), speed: 2 });
     }
     static build = function()
     {
@@ -430,24 +624,11 @@ function PageCrowd() : PageStage() constructor
         var _t = get_timer();
         for (var _i = 0; _i < many; _i++)
         {
-            var _m = runners[_i].motion, _g = goals[_i], _dx = _g.x - _m.goal.x, _dy = _g.y - _m.goal.y, _l = max(0.001, point_distance(0, 0, _dx, _dy)), _vx = 0, _vy = 0;
-            if (_g.wait > 0) _g.wait -= _dt;
-            else if (_l < 0.8) { var _a = between(0, 360), _r = 9 * sqrt(chance()); _g.x = dcos(_a) * _r; _g.y = dsin(_a) * _r; _g.wait = chance() < 0.4 ? between(0.4, 2) : 0; _g.speed = chance() < 0.4 ? 1.1 : 2.6; }
-            else { _vx = _dx / _l * _g.speed; _vy = _dy / _l * _g.speed; }
-            // around each other
-            for (var _j = 0; _j < many; _j++)
-            {
-                if (_j == _i) continue;
-                var _o = runners[_j].motion, _ex = _m.x - _o.x, _ey = _m.y - _o.y, _e = point_distance(0, 0, _ex, _ey);
-                if (_e < 1.2 && _e > 0.01) { _vx += _ex / _e * (1.2 - _e) * 3; _vy += _ey / _e * (1.2 - _e) * 3; }
-            }
-            var _q = point_distance(0, 0, _vx, _vy);
-            if (_q > 2.8) { _vx *= 2.8 / _q; _vy *= 2.8 / _q; }
-            if (_q < 0.25) { _vx = 0; _vy = 0; }
-            runners[_i].step(_dt, _vx, _vy);
+            var _m = runners[_i].motion, _p = place(ways[_i], time);
+            runners[_i].step(_dt, _p[2] * pace + (_p[0] - _m.goal.x) * 0.8, _p[3] * pace + (_p[1] - _m.goal.y) * 0.8);
         }
         took = lerp(took, (get_timer() - _t) / 1000, time < 0.2 ? 1 : 0.05);
-        view(time < 0.05 ? 0 : _dt, dcos(time * 8 + 60) * 11.5, dsin(time * 8 + 60) * 11.5, 5.2, 0, 0, 0.2);
+        view(time < 0.05 ? 0 : _dt, dcos(time * 5 + 66) * 13.4, dsin(time * 5 + 66) * 13.4, 3.7, 0, 0, 0.1);
     };
     static things = function()
     {
